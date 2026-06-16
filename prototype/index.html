@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Beluga — voice the context you can't see</title>
+<style>
+  :root{
+    --ice:#eaf2f7; --deep:#0d3b54; --mid:#1f6f8b; --teal:#2a9d9b;
+    --target:#1f6f8b; --origin:#b5651d; --card:#ffffff; --line:#cfe0ea; --ink:#10242e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    color:var(--ink);background:linear-gradient(180deg,#f6fafc,#e7f1f6);min-height:100vh}
+  header{padding:28px 22px 10px;text-align:center}
+  h1{margin:0;font-size:34px;color:var(--deep);letter-spacing:.5px}
+  .tag{color:var(--mid);margin:6px 0 0;font-size:15px}
+  .wrap{max-width:920px;margin:0 auto;padding:18px 18px 60px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:18px;margin-top:16px;box-shadow:0 2px 10px rgba(13,59,84,.05)}
+  label{display:block;font-weight:600;font-size:13px;margin:10px 0 4px;color:var(--deep)}
+  input,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;
+    font-size:14px;font-family:inherit;background:#fbfdfe}
+  textarea{min-height:64px;resize:vertical}
+  .row{display:flex;gap:14px;flex-wrap:wrap}
+  .row>div{flex:1;min-width:220px}
+  .lenses{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+  .lens{border:1px solid var(--line);background:#f2f8fb;border-radius:999px;padding:6px 12px;
+    font-size:13px;cursor:pointer;user-select:none}
+  .lens.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+  button.go{margin-top:16px;background:var(--deep);color:#fff;border:0;border-radius:10px;
+    padding:12px 20px;font-size:15px;cursor:pointer}
+  button.go:hover{background:#0a2f44}
+  .cards{margin-top:8px}
+  .pair{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px}
+  .pair>.c{flex:1;min-width:260px}
+  .c{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fff;position:relative}
+  .c .kind{font-size:11px;text-transform:uppercase;letter-spacing:.6px;font-weight:700;margin-bottom:6px}
+  .c.target{border-top:4px solid var(--target)} .c.target .kind{color:var(--target)}
+  .c.origin{border-top:4px solid var(--origin)} .c.origin .kind{color:var(--origin)}
+  .c .lensname{font-size:12px;color:#789;margin-bottom:8px}
+  .c p{margin:0;font-size:14px;line-height:1.5}
+  .x{position:absolute;top:8px;right:10px;border:0;background:transparent;color:#9ab;cursor:pointer;font-size:16px}
+  .x:hover{color:#c0392b}
+  .note{font-size:12px;color:#6b8595;margin-top:18px;line-height:1.5}
+  .seed{font-size:12px;color:var(--mid);cursor:pointer;text-decoration:underline;margin-top:6px;display:inline-block}
+</style>
+</head>
+<body>
+<header>
+  <h1>🐋 Beluga</h1>
+  <p class="tag">The most vocal of whales reads dark water by sound. Beluga voices the context you can't see.</p>
+</header>
+
+<div class="wrap">
+  <div class="panel">
+    <label>Your idea</label>
+    <textarea id="idea" placeholder="e.g. A mobile app that lets people split the cost of a shared taxi to the airport"></textarea>
+    <span class="seed" onclick="seed()">Try an example</span>
+    <div class="row">
+      <div>
+        <label>Your context (where you know best)</label>
+        <input id="origin" placeholder="e.g. Malawi / Sub-Saharan Africa" />
+      </div>
+      <div>
+        <label>Target context (where the idea must work)</label>
+        <input id="target" placeholder="e.g. Finland" />
+      </div>
+    </div>
+    <label>Lenses — pick the ones that matter</label>
+    <div class="lenses" id="lenses"></div>
+    <button class="go" onclick="run()">Sound it out</button>
+  </div>
+
+  <div class="cards" id="cards"></div>
+
+  <p class="note">
+    This is a heuristic draft. Prompts are generated from templates so the design is visible
+    and easy to change. In a fuller version each prompt is a slot a retrieval-backed model
+    fills with real, sourced context. Beluga is a lens, not a judge: it surfaces blind spots,
+    you decide what to keep or discard.
+  </p>
+</div>
+
+<script>
+const LENSES = [
+  ["Market & demand", i=>`Who, specifically, wants "${i}" in TARGET, and how is that different from who would want it in ORIGIN?`, i=>`Who wanted something like "${i}" in ORIGIN, and what did that teach you that might apply here?`],
+  ["Regulation & norms", i=>`What rules, permits or norms in TARGET could shape "${i}" before you even start?`, i=>`What regulatory or social norms shaped this in ORIGIN that you may be unconsciously assuming?`],
+  ["Resources & tools", i=>`What already exists in TARGET (infrastructure, platforms, data) that "${i}" could build on instead of rebuild?`, i=>`What did you rely on in ORIGIN for this that may be missing, different, or unnecessary in TARGET?`],
+  ["Distribution & access", i=>`How do people in TARGET actually discover and access things like "${i}"?`, i=>`How was something like this reached or distributed in ORIGIN? Could that channel work here, or not?`],
+  ["Funding & support", i=>`How would "${i}" realistically be funded or sustained in TARGET (grants, customers, public support)?`, i=>`How were similar efforts funded in ORIGIN? Does that assumption hold here?`],
+  ["User expectations", i=>`What do users in TARGET expect by default (price, speed, privacy, design) that "${i}" must meet?`, i=>`What did users expect in ORIGIN? Where might your default expectation mislead you here?`],
+  ["Cultural assumptions", i=>`What is assumed "normal" in TARGET that "${i}" quietly depends on?`, i=>`What are you assuming from ORIGIN that may simply not hold in TARGET? Which assumption is load-bearing?`],
+  ["Existing alternatives", i=>`What already solves this in TARGET, even partially? Why would someone switch to "${i}"?`, i=>`What solved this in ORIGIN that could be adapted, not copied, for TARGET?`],
+];
+
+let selected = new Set([0,2,6]);
+const lensWrap = document.getElementById('lenses');
+LENSES.forEach((l,idx)=>{
+  const el = document.createElement('span');
+  el.className = 'lens' + (selected.has(idx)?' on':'');
+  el.textContent = l[0];
+  el.onclick = ()=>{ selected.has(idx)?selected.delete(idx):selected.add(idx); el.classList.toggle('on'); };
+  lensWrap.appendChild(el);
+});
+
+function seed(){
+  document.getElementById('idea').value = "A mobile app that lets strangers split the cost of a shared taxi to the airport";
+  document.getElementById('origin').value = "Malawi / Sub-Saharan Africa";
+  document.getElementById('target').value = "Finland";
+}
+
+function fill(t, idea, origin, target){
+  return t(idea).replace(/TARGET/g, target||"the target context").replace(/ORIGIN/g, origin||"your context");
+}
+
+function run(){
+  const idea = document.getElementById('idea').value.trim() || "your idea";
+  const origin = document.getElementById('origin').value.trim();
+  const target = document.getElementById('target').value.trim();
+  const cards = document.getElementById('cards');
+  cards.innerHTML = '';
+  if(selected.size===0){ cards.innerHTML='<div class="panel">Pick at least one lens.</div>'; return; }
+  [...selected].sort((a,b)=>a-b).forEach(idx=>{
+    const [name, tFn, oFn] = LENSES[idx];
+    const pair = document.createElement('div');
+    pair.className='pair';
+    pair.innerHTML = `
+      <div class="c target">
+        <button class="x" onclick="this.closest('.pair').remove()">✕</button>
+        <div class="kind">Have you thought of this? · ${target||'target'}</div>
+        <div class="lensname">${name}</div>
+        <p>${fill(tFn, idea, origin, target)}</p>
+      </div>
+      <div class="c origin">
+        <button class="x" onclick="this.closest('.pair').remove()">✕</button>
+        <div class="kind">Btw, from your side · ${origin||'your context'}</div>
+        <div class="lensname">${name}</div>
+        <p>${fill(oFn, idea, origin, target)}</p>
+      </div>`;
+    cards.appendChild(pair);
+  });
+  cards.scrollIntoView({behavior:'smooth', block:'start'});
+}
+</script>
+</body>
+</html>
